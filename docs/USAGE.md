@@ -74,6 +74,11 @@ Found 12034 files in 74.2 seconds.
 The scan reads the bin directly, so it is much faster than Explorer. It can still take a
 minute or two for a very large bin on slow disks. It only happens once per session.
 
+While it runs, a progress bar at the top of the window shows a running total, for example
+`3,445 files found (9.4 GB) | 625 of 775 items in bin 3 of 3 (E:\) | 41s elapsed`. As long as
+those numbers keep climbing, it hasn't stalled. A deleted folder holding thousands of files
+can make the numbers pause briefly while it is read.
+
 ## 4. The main menu
 
 After the scan you see the main menu. It reappears after every step:

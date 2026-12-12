@@ -117,12 +117,32 @@ function Get-BinItem {
 
     if (-not $Path) { $Path = @(Get-RecycleBinFolder -AllUsers:$AllUsers) }
 
+    # Progress shows cumulative counts so a long scan on slow disks visibly isn't stalled.
+    $clock = [System.Diagnostics.Stopwatch]::StartNew()
+    $lastUpdate = [TimeSpan]::Zero
+    $filesFound = 0
+    [long]$bytesFound = 0
+    $binNumber = 0
+
     foreach ($bin in $Path) {
+        $binNumber++
+        $where = "bin $binNumber of $(@($Path).Count) ($($bin.Substring(0, [Math]::Min(3, $bin.Length))))"
+        Write-Progress -Activity 'Scanning Recycle Bin' -Status "Listing $where... ($filesFound files so far)"
+
         # One directory listing per bin, then look entries up by name (avoids a disk hit per item).
         $entries = @{}
         foreach ($entry in @(Get-ChildItem -LiteralPath $bin -Force)) { $entries[$entry.Name] = $entry }
 
-        foreach ($name in @($entries.Keys | Where-Object { $_ -like '$I*' })) {
+        $names = @($entries.Keys | Where-Object { $_ -like '$I*' })
+        $done = 0
+        foreach ($name in $names) {
+            $done++
+            if (($clock.Elapsed - $lastUpdate).TotalMilliseconds -ge 250) {
+                $lastUpdate = $clock.Elapsed
+                $status = '{0:N0} files found ({1}) | {2:N0} of {3:N0} items in {4} | {5:N0}s elapsed' -f `
+                    $filesFound, (Format-ByteSize $bytesFound), $done, $names.Count, $where, $clock.Elapsed.TotalSeconds
+                Write-Progress -Activity 'Scanning Recycle Bin' -Status $status -PercentComplete ([int]($done * 100 / [Math]::Max(1, $names.Count)))
+            }
             $info = $entries[$name]
             $dataName = '$R' + $name.Substring(2)
             if (-not $entries.ContainsKey($dataName)) {
@@ -141,15 +161,20 @@ function Get-BinItem {
                 $files = @(Get-ChildItem -LiteralPath $data.FullName -Recurse -File -Force -ErrorAction SilentlyContinue)
                 foreach ($file in $files) {
                     $relative = $file.FullName.Substring($data.FullName.Length).TrimStart('\')
+                    $filesFound++
+                    $bytesFound += $file.Length
                     New-BinItemObject -File $file -OriginalPath ([System.IO.Path]::Combine($meta.OriginalPath, $relative)) `
                         -Meta $meta -InfoPath $info.FullName -ContainerPath $data.FullName -InFolder $true
                 }
             } else {
+                $filesFound++
+                $bytesFound += $data.Length
                 New-BinItemObject -File $data -OriginalPath $meta.OriginalPath `
                     -Meta $meta -InfoPath $info.FullName -ContainerPath $data.FullName -InFolder $false
             }
         }
     }
+    Write-Progress -Activity 'Scanning Recycle Bin' -Completed
 }
 
 #endregion
